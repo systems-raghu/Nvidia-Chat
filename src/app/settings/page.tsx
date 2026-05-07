@@ -32,7 +32,11 @@ const EMPTY: ModelForm = {
 };
 
 const PRESETS = [
-  { name: "NVIDIA NIM", baseUrl: "https://integrate.api.nvidia.com/v1", hint: "build.nvidia.com" },
+  {
+    name: "NVIDIA NIM",
+    baseUrl: "https://integrate.api.nvidia.com/v1",
+    hint: "build.nvidia.com · try meta/llama-3.1-405b-instruct",
+  },
   { name: "OpenAI", baseUrl: "https://api.openai.com/v1", hint: "platform.openai.com" },
   { name: "Groq", baseUrl: "https://api.groq.com/openai/v1", hint: "console.groq.com" },
   { name: "Together AI", baseUrl: "https://api.together.xyz/v1", hint: "together.ai" },
@@ -91,7 +95,7 @@ export default function SettingsPage() {
       setShowAdd(false);
       setEditingId(null);
       setForm(EMPTY);
-      toast.success(editingId ? "Endpoint updated" : "Endpoint added");
+      toast.success(editingId ? "Model updated" : "Model added");
     } catch (e: any) {
       toast.error("Save failed");
     } finally {
@@ -106,7 +110,7 @@ export default function SettingsPage() {
       setEditingId(null);
       setForm(EMPTY);
     }
-    toast.success("Endpoint removed");
+    toast.success("Model removed");
   }
 
   function pickPreset(p: typeof PRESETS[0]) {
@@ -146,7 +150,7 @@ export default function SettingsPage() {
                 className="mono text-[10.5px] tracking-[0.12em] uppercase opacity-70"
                 style={{ color: "var(--text-mute)" }}
               >
-                endpoints
+                models
               </span>
             </div>
             <div className="ml-auto">
@@ -156,7 +160,7 @@ export default function SettingsPage() {
                 onClick={startAdd}
                 icon={<Plus size={14} />}
               >
-                Add endpoint
+                Add model
               </Button>
             </div>
           </div>
@@ -190,6 +194,26 @@ export default function SettingsPage() {
               OpenRouter, or your own self-hosted inference. Keys stay on
               this device.
             </motion.p>
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.22, duration: 0.6 }}
+              className="glass-soft p-4 mt-5"
+              style={{ borderRadius: "var(--r)" }}
+            >
+              <h2
+                className="text-[13px] font-semibold mb-2 tracking-[-0.005em]"
+                style={{ color: "var(--text)" }}
+              >
+                Quick NVIDIA NIM setup
+              </h2>
+              <p className="text-[12px] leading-relaxed" style={{ color: "var(--text-dim)" }}>
+                Provider: NVIDIA NIM · Base URL: https://integrate.api.nvidia.com/v1
+              </p>
+              <p className="text-[12px] leading-relaxed mt-1" style={{ color: "var(--text-dim)" }}>
+                Recommended starters: meta/llama-3.1-405b-instruct, mistralai/mixtral-8x22b, nvidia/llama-3.1-nemotron-70b
+              </p>
+            </motion.div>
           </div>
 
           {/* models list */}
@@ -356,7 +380,7 @@ export default function SettingsPage() {
                   <Cpu size={18} />
                 </div>
                 <p className="text-[13.5px] mb-4" style={{ color: "var(--text-dim)" }}>
-                  No endpoints yet.
+                  No models yet.
                 </p>
                 <button
                   type="button"
@@ -419,8 +443,8 @@ export default function SettingsPage() {
                 className="text-[12px] leading-relaxed"
                 style={{ color: "var(--text-dim)" }}
               >
-                API keys are stored in a local SQLite file, and only sent to
-                the endpoint you configured, over TLS, at inference time.
+                API keys are stored in a local SQLite file and only sent to
+                the model endpoint you configured, over TLS, at inference time.
               </p>
             </div>
           </motion.div>

@@ -2,11 +2,11 @@
 
 import { useState, useEffect } from "react";
 import {
-  ChevronDown, Check, PanelLeftOpen, Sun, Moon, Cpu, Zap, Eye,
+  ChevronDown, Check, PanelLeftOpen, Sun, Moon, Cpu, Zap, Eye, Bot, Bell, Trash2,
 } from "lucide-react";
 import { Command } from "cmdk";
 import { motion, AnimatePresence } from "motion/react";
-import { Model } from "@/lib/types";
+import { Model, Reminder } from "@/lib/types";
 import { IconButton } from "@/components/ui/IconButton";
 import { TooltipProvider } from "@/components/ui/Tooltip";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/Popover";
@@ -33,6 +33,12 @@ export function Topbar({
   sidebarOpen,
   theme,
   onToggleTheme,
+  agentMode,
+  onToggleAgentMode,
+  reminders,
+  onDeleteReminder,
+  onEnableNotifications,
+  notificationPermission,
 }: {
   model: Model | null;
   models: Model[];
@@ -41,8 +47,15 @@ export function Topbar({
   sidebarOpen: boolean;
   theme: "light" | "dark";
   onToggleTheme: () => void;
+  agentMode: boolean;
+  onToggleAgentMode: () => void;
+  reminders: Reminder[];
+  onDeleteReminder: (id: string) => void;
+  onEnableNotifications: () => void;
+  notificationPermission: NotificationPermission | "unsupported";
 }) {
   const [open, setOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(false);
 
   // ⌘K opens the picker
   useEffect(() => {
@@ -82,7 +95,7 @@ export function Topbar({
               className="font-display text-[17px] font-semibold tracking-[-0.02em]"
               style={{ color: "var(--text)" }}
             >
-              NvTerminal
+              NVIDIA Chat
             </span>
           </div>
         )}
@@ -242,6 +255,94 @@ export function Topbar({
         </Popover>
 
         <div className="ml-auto flex items-center gap-1">
+          <Popover open={remindersOpen} onOpenChange={setRemindersOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="flex items-center gap-2 px-3 py-2 rounded-[12px] cursor-pointer nv-ring nv-press transition-all"
+                style={{
+                  background: "var(--glass-soft)",
+                  border: "1px solid var(--hairline)",
+                  color: "var(--text)",
+                }}
+              >
+                <Bell size={14} />
+                <span className="text-[12px]">Reminders</span>
+                <span className="mono text-[10px]" style={{ color: "var(--text-mute)" }}>
+                  {reminders.length}
+                </span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" sideOffset={10} className="p-0 w-[340px]">
+              <div className="p-3" style={{ borderBottom: "1px solid var(--hairline)" }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold" style={{ color: "var(--text)" }}>
+                    Reminders
+                  </span>
+                  {notificationPermission !== "granted" && notificationPermission !== "unsupported" && (
+                    <button
+                      type="button"
+                      onClick={onEnableNotifications}
+                      className="text-[11px] font-medium cursor-pointer"
+                      style={{ background: "none", border: "none", color: "var(--accent)" }}
+                    >
+                      Enable notifications
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="max-h-[320px] overflow-y-auto p-2">
+                {!reminders.length && (
+                  <div className="p-3 text-[12px]" style={{ color: "var(--text-dim)" }}>
+                    No active reminders.
+                  </div>
+                )}
+                {reminders.map(reminder => (
+                  <div
+                    key={reminder.id}
+                    className="flex items-start gap-2 p-2.5 rounded-[12px]"
+                    style={{ background: "var(--glass-soft)", border: "1px solid var(--hairline)" }}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12.5px] font-medium" style={{ color: "var(--text)" }}>
+                        {reminder.title}
+                      </div>
+                      <div className="text-[11px] mt-1" style={{ color: "var(--text-dim)" }}>
+                        {new Date(reminder.remindAt).toLocaleString()}
+                      </div>
+                      {reminder.note && (
+                        <div className="text-[11px] mt-1" style={{ color: "var(--text-dim)" }}>
+                          {reminder.note}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteReminder(reminder.id)}
+                      className="w-7 h-7 grid place-items-center rounded-lg cursor-pointer"
+                      style={{ background: "none", border: "none", color: "var(--text-mute)" }}
+                      aria-label="Delete reminder"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+          <button
+            type="button"
+            onClick={onToggleAgentMode}
+            className="flex items-center gap-2 px-3 py-2 rounded-[12px] cursor-pointer nv-ring nv-press transition-all"
+            style={{
+              background: agentMode ? "var(--accent-soft)" : "var(--glass-soft)",
+              border: `1px solid ${agentMode ? "var(--accent)" : "var(--hairline)"}`,
+              color: agentMode ? "var(--accent)" : "var(--text)",
+            }}
+          >
+            <Bot size={14} />
+            <span className="text-[12px]">{agentMode ? "Agent On" : "Agent Off"}</span>
+          </button>
           <IconButton
             size="md"
             tooltip={theme === "dark" ? "Switch to light" : "Switch to dark"}

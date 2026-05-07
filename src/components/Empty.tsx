@@ -88,12 +88,12 @@ export function Empty({
         className="relative z-[1] mt-6 text-[15px] max-w-[520px] text-center leading-relaxed"
         style={{ color: "var(--text-dim)" }}
       >
-        A calm surface for reasoning with {modelName ? (
+        A local chat surface for reasoning with {modelName ? (
           <span style={{ color: "var(--text)", fontWeight: 500 }}>{modelName}</span>
         ) : (
           "NVIDIA NIM endpoints"
         )}
-        . Start a thought below, attach a file, or try one of these.
+        . History is persisted automatically. Use Agent Mode for browser actions and reminders, or start a normal chat below.
       </motion.p>
 
       {onPrompt && (

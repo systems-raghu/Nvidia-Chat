@@ -204,7 +204,7 @@ export function Composer({
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
                 rows={1}
-                placeholder="Ask NvTerminal anything…"
+                placeholder="Ask NVIDIA Chat anything..."
                 className="flex-1 bg-transparent border-none outline-none resize-none px-1"
                 style={{
                   color: "var(--text)",
@@ -279,7 +279,7 @@ export function Composer({
             style={{ color: "var(--text-mute)" }}
           >
             <Sparkles size={10} style={{ color: "var(--accent)", opacity: 0.7 }} />
-            <span>NvTerminal weaves responses from NIM · verify critical output</span>
+            <span>NVIDIA Chat stores history locally · verify critical output</span>
           </div>
         </motion.div>
       </div>

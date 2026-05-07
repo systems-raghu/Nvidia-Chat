@@ -34,8 +34,19 @@ export interface Message {
   createdAt: string;
 }
 
+export interface Reminder {
+  id: string;
+  title: string;
+  note?: string;
+  remindAt: string;
+  deliveredAt?: string;
+  dismissedAt?: string;
+  createdAt: string;
+}
+
 export interface ChatRequest {
   messages: { role: string; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }[];
   modelId: string;
   conversationId: string;
+  agentMode?: boolean;
 }

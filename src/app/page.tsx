@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import { Model, Conversation, Message, MessageAttachment } from "@/lib/types";
+import { Model, Conversation, Message, MessageAttachment, Reminder } from "@/lib/types";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
 import { Empty } from "@/components/Empty";
@@ -31,6 +31,11 @@ export default function ChatPage() {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editInput, setEditInput] = useState("");
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [agentMode, setAgentMode] = useState(false);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | "unsupported"
+  >("unsupported");
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamContentRef = useRef("");
@@ -60,10 +65,29 @@ export default function ChatPage() {
   }, []);
 
   /* ─ data fetching ─ */
+  const fetchConversations = useCallback(async (query?: string) => {
+    const qs = query?.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
+    setConversations(await fetch(`/api/conversations${qs}`).then(r => r.json()));
+  }, []);
+
   useEffect(() => {
     fetchModels();
     fetchConversations();
+  }, [fetchConversations]);
+
+  useEffect(() => {
+    fetchReminders();
+    if (typeof window !== "undefined" && "Notification" in window) {
+      setNotificationPermission(Notification.permission);
+    }
   }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void pollDueReminders();
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [notificationPermission]);
 
   /* ─ mobile detection ─ */
   useEffect(() => {
@@ -93,15 +117,49 @@ export default function ChatPage() {
     const data = await fetch("/api/models").then(r => r.json());
     setModels(data);
     const def = data.find((m: Model) => m.isDefault) || data[0];
-    if (def) setSelectedModelId(def.id);
+    if (def && !selectedModelId) setSelectedModelId(def.id);
   }
-  async function fetchConversations() {
-    setConversations(await fetch("/api/conversations").then(r => r.json()));
+  async function fetchReminders() {
+    setReminders(await fetch("/api/reminders").then(r => r.json()));
+  }
+  async function enableNotifications() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setNotificationPermission("unsupported");
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    setNotificationPermission(permission);
+  }
+  async function pollDueReminders() {
+    const due = (await fetch("/api/reminders?status=due").then(r => r.json())) as Reminder[];
+    if (!due.length) return;
+    for (const reminder of due) {
+      toast(reminder.title, {
+        description: reminder.note || new Date(reminder.remindAt).toLocaleString(),
+      });
+      if (notificationPermission === "granted") {
+        new Notification(reminder.title, {
+          body: reminder.note || `Due ${new Date(reminder.remindAt).toLocaleString()}`,
+        });
+      }
+      await fetch("/api/reminders", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: reminder.id, delivered: true }),
+      });
+    }
+    await fetchReminders();
+  }
+  async function deleteReminder(id: string) {
+    await fetch(`/api/reminders?id=${id}`, { method: "DELETE" });
+    await fetchReminders();
   }
   async function loadMessages(id: string) {
+    const conv = conversations.find(c => c.id === id);
     const msgs = await fetch(`/api/messages?conversationId=${id}`).then(r => r.json());
     setMessages(msgs);
     setActiveConversation(id);
+    if (conv?.modelId) setSelectedModelId(conv.modelId);
     if (isMobile) setSidebarOpen(false);
     setTimeout(() => {
       if (scrollRef.current)
@@ -118,6 +176,36 @@ export default function ChatPage() {
     setActiveConversation(conv.id);
     setMessages([]);
     return conv.id;
+  }
+  async function renameConversation(id: string, title: string) {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const updated = await fetch("/api/conversations", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, title: trimmed }),
+    }).then(r => r.json());
+    setConversations(prev =>
+      prev.map(c =>
+        c.id === id
+          ? { ...c, title: updated.title ?? trimmed, updatedAt: updated.updatedAt ?? c.updatedAt }
+          : c
+      )
+    );
+  }
+  async function updateConversationModel(id: string, modelId: string) {
+    const updated = await fetch("/api/conversations", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, modelId }),
+    }).then(r => r.json());
+    setConversations(prev =>
+      prev.map(c =>
+        c.id === id
+          ? { ...c, modelId: updated.modelId ?? modelId, updatedAt: updated.updatedAt ?? c.updatedAt }
+          : c
+      )
+    );
   }
   function deleteConversation(id: string) {
     const conv = conversations.find(c => c.id === id);
@@ -348,9 +436,13 @@ export default function ChatPage() {
         }
       }
 
-      await runStream(chatMsgs, convId, sources);
+      if (agentMode) {
+        await runAgent(chatMsgs, convId);
+      } else {
+        await runStream(chatMsgs, convId, sources);
+      }
     },
-    [isStreaming, activeConversation, selectedModelId, searchEnabled, generateTitle, generateSearchQuery]
+    [isStreaming, activeConversation, selectedModelId, searchEnabled, generateTitle, generateSearchQuery, agentMode]
   );
 
   /* ─── Shared stream runner ─── */
@@ -470,6 +562,59 @@ export default function ChatPage() {
       }
     } finally {
       abortControllerRef.current = null;
+      setIsStreaming(false);
+      setStreamContent("");
+      setStreamReasoning("");
+      setSearchSources([]);
+      streamContentRef.current = "";
+      streamReasoningRef.current = "";
+    }
+  };
+
+  const runAgent = async (
+    chatMsgs: Array<{ role: string; content: any }>,
+    convId: string
+  ) => {
+    try {
+      const res = await fetch("/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: chatMsgs,
+          modelId: selectedModelId,
+          conversationId: convId,
+          agentMode: true,
+        }),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.error || "Agent request failed");
+
+      const am = await fetch("/api/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationId: convId,
+          role: "assistant",
+          content: payload.content,
+          reasoning: payload.reasoning,
+          modelName: payload.modelName || selectedModel?.name || "Assistant",
+        }),
+      }).then(r => r.json());
+      setMessages(p => [...p, am]);
+      await fetchReminders();
+    } catch (err: any) {
+      toast.error(err.message || "Agent request failed");
+      setMessages(p => [
+        ...p,
+        {
+          id: "err-" + Date.now(),
+          conversationId: convId,
+          role: "system",
+          content: `Error: ${err.message}`,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+    } finally {
       setIsStreaming(false);
       setStreamContent("");
       setStreamReasoning("");
@@ -664,7 +809,11 @@ export default function ChatPage() {
       );
     }
 
-    await runStream(chatMsgs, convId, sources);
+    if (agentMode) {
+      await runAgent(chatMsgs, convId);
+    } else {
+      await runStream(chatMsgs, convId, sources);
+    }
   }, [
     input,
     isStreaming,
@@ -675,6 +824,7 @@ export default function ChatPage() {
     searchEnabled,
     generateTitle,
     generateSearchQuery,
+    agentMode,
   ]);
 
   const selectedModel = models.find(m => m.id === selectedModelId) || null;
@@ -721,6 +871,8 @@ export default function ChatPage() {
                 conversations={conversations}
                 activeId={activeConversation}
                 onSelectConv={loadMessages}
+                onRenameConv={renameConversation}
+                onSearchConversations={fetchConversations}
                 onNewChat={() => {
                   setActiveConversation(null);
                   setMessages([]);
@@ -745,6 +897,8 @@ export default function ChatPage() {
               conversations={conversations}
               activeId={activeConversation}
               onSelectConv={loadMessages}
+              onRenameConv={renameConversation}
+              onSearchConversations={fetchConversations}
               onNewChat={() => {
                 setActiveConversation(null);
                 setMessages([]);
@@ -767,11 +921,22 @@ export default function ChatPage() {
             <Topbar
               model={selectedModel}
               models={models}
-              onPickModel={m => setSelectedModelId(m.id)}
+              onPickModel={async m => {
+                setSelectedModelId(m.id);
+                if (activeConversation) {
+                  await updateConversationModel(activeConversation, m.id);
+                }
+              }}
               onToggleSidebar={() => setSidebarOpen(v => !v)}
               sidebarOpen={desktopOpen}
               theme={theme}
               onToggleTheme={toggleTheme}
+              agentMode={agentMode}
+              onToggleAgentMode={() => setAgentMode(v => !v)}
+              reminders={reminders}
+              onDeleteReminder={deleteReminder}
+              onEnableNotifications={enableNotifications}
+              notificationPermission={notificationPermission}
             />
           </div>
         </div>

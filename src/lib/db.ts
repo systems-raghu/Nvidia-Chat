@@ -66,6 +66,18 @@ export function getDb(): Database.Database {
     )
   `);
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS reminders (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      note TEXT,
+      remind_at TEXT NOT NULL,
+      delivered_at TEXT,
+      dismissed_at TEXT,
+      created_at TEXT DEFAULT (datetime('now'))
+    )
+  `);
+
   // Migration: add attachments column if it doesn't exist (for existing DBs)
   try {
     db.exec(`ALTER TABLE messages ADD COLUMN attachments TEXT`);
@@ -80,7 +92,7 @@ export function getDb(): Database.Database {
     // column already exists — ignore
   }
 
-  // Seed default NVIDIA model if none exist
+  // Seed a default NVIDIA NIM model if none exist
   const countResult = db.prepare("SELECT COUNT(*) as c FROM models").get() as {
     c: number;
   };
@@ -89,11 +101,11 @@ export function getDb(): Database.Database {
       `INSERT INTO models (id, name, provider, base_url, model_id, api_key, is_default) 
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).run(
-      "nvidia-glm5",
-      "GLM-5 (NVIDIA)",
-      "NVIDIA",
+      "nvidia-llama-405b",
+      "Llama 3.1 405B Instruct (NVIDIA)",
+      "NVIDIA NIM",
       "https://integrate.api.nvidia.com/v1",
-      "z-ai/glm5",
+      "meta/llama-3.1-405b-instruct",
       "",
       1
     );
